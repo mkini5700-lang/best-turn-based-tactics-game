@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bannerfall Tactics — a three-battle tactics campaign</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #16242c; color: #f3e5c3;
+    font-family: Georgia, 'Times New Roman', serif;
+    display: flex; justify-content: center; align-items: flex-start;
+    min-height: 100vh;
+  }
+  #app { display: flex; width: 1280px; height: 800px; background: #21303a; }
+  #board { width: 812px; height: 800px; flex: none; cursor: pointer; }
+  #panel {
+    width: 468px; height: 800px; flex: none; overflow: hidden;
+    background: linear-gradient(180deg, #2b3d47, #21303a);
+    border-left: 4px solid #e0642c; padding: 14px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  #turn-banner {
+    background: #14555a; border: 2px solid #e0a92c; border-radius: 10px;
+    padding: 9px 12px; font-size: 20px; font-weight: bold; color: #fff7e0;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #turn-banner.enemy { background: #6d2222; }
+  .card {
+    background: rgba(243, 229, 195, 0.08); border: 1.5px solid rgba(224, 169, 44, 0.55);
+    border-radius: 10px; padding: 9px 12px; flex: none;
+  }
+  #turn-banner, .btn-row { flex: none; }
+  .card h3 { font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; color: #e0a92c; margin-bottom: 6px; }
+  #unit-card .unit-name { font-size: 23px; font-weight: bold; color: #fff7e0; }
+  #unit-card .unit-sub { font-size: 15.5px; color: #bfe3e0; margin: 2px 0 6px; }
+  .stat-row { display: flex; gap: 14px; font-size: 16.5px; flex-wrap: wrap; }
+  .stat-row b { color: #ffe082; }
+  .hpbar { height: 13px; background: #10181d; border-radius: 7px; overflow: hidden; margin: 7px 0 3px; border: 1px solid #000; }
+  .hpbar > div { height: 100%; background: #66bb6a; transition: width 0.25s; }
+  #forecast { font-size: 16px; line-height: 1.4; }
+  #forecast .big { font-size: 20px; font-weight: bold; color: #fff7e0; }
+  #forecast .warn { color: #ef9a9a; }
+  #forecast .good { color: #a5d6a7; }
+  #forecast .note { color: #bfe3e0; font-size: 15px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    font-family: inherit; font-size: 16.5px; font-weight: bold; cursor: pointer;
+    border-radius: 9px; border: 2px solid #e0a92c; padding: 10px 13px;
+    background: #14555a; color: #fff7e0;
+  }
+  button:hover:not(:disabled) { background: #1a6d73; }
+  button:disabled { opacity: 0.38; cursor: default; }
+  button.primary { background: #e0642c; border-color: #ffb74d; font-size: 18px; flex: 1; }
+  button.primary:hover:not(:disabled) { background: #ef7438; }
+  button.armed { background: #e0a92c; color: #21303a; }
+  #btn-start { width: 100%; font-size: 22px; padding: 14px; flex: none; }
+  #turn-order { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; font-size: 13.5px; }
+  .order-row { display: flex; justify-content: space-between; gap: 4px; padding: 2.5px 7px; border-radius: 6px; background: rgba(0,0,0,0.22); white-space: nowrap; overflow: hidden; }
+  .order-row.acted { opacity: 0.45; }
+  .order-row.foe { color: #efc4c4; }
+  .order-row .hp { font-weight: bold; }
+  #log {
+    flex: 1; min-height: 64px; overflow-y: auto; font-size: 14px; line-height: 1.45;
+    background: rgba(0,0,0,0.28); border-radius: 10px; padding: 9px 12px; color: #e8dcc0;
+  }
+  #log .head { color: #ffe082; font-weight: bold; }
+  #log .kill { color: #ffab91; font-weight: bold; }
+  #log .heal { color: #a5d6a7; }
+  #help { font-size: 15.5px; line-height: 1.55; }
+  #help b { color: #ffe082; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="board" width="812" height="800"></canvas>
+  <aside id="panel">
+    <div id="turn-banner"><span id="turn-label">Bannerfall Tactics</span><span id="round-label"></span></div>
+
+    <div id="help" class="card">
+      <h3>How to play</h3>
+      <p><b>Click a hero</b> (gold ring), then a <b>blue tile</b> to move or a <b>red foe</b> to attack.
+      The forecast shows damage, hit chance and any counterattack before you commit.</p>
+      <p>★ = signature ability ready. <b>Forest</b> gives cover (-20% to be hit), <b>hills</b> extend ranged attacks,
+      rivers and rocks block movement — rocks also block shots.</p>
+      <p>Keys: <b>Tab</b> next hero · <b>Space</b> end turn · <b>Esc</b> cancel · <b>A</b> ability · <b>W</b> wait · <b>M</b> mute.</p>
+      <p>Win all <b>3 battles</b>. Heroes recover half their missing HP between battles; the fallen return at 40%.</p>
+    </div>
+    <button id="btn-start" class="primary">⚑ Start Campaign</button>
+
+    <div id="unit-card" class="card hidden"></div>
+    <div id="forecast" class="card hidden"></div>
+
+    <div id="actions" class="btn-row hidden">
+      <button id="btn-ability">★ Ability</button>
+      <button id="btn-wait">Wait</button>
+      <button id="btn-undo">Undo Move</button>
+      <button id="btn-end" class="primary">End Turn ⏭</button>
+    </div>
+    <div class="btn-row">
+      <button id="btn-mute">🔊 Sound</button>
+      <button id="btn-restart">↻ Restart Campaign</button>
+    </div>
+
+    <div id="order-card" class="card hidden">
+      <h3>Turn order</h3>
+      <div id="turn-order"></div>
+    </div>
+    <div id="log" aria-label="Battle log"></div>
+  </aside>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
